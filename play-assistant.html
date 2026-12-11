@@ -4,175 +4,217 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Play Assistant - Project Sekai 練習屋</title>
-<meta name="description" content="打歌助手：選一首歌，直接看每個難度的完整譜面，下載成圖片帶去練。">
+<meta name="description" content="打歌助手：選一首歌，看每個難度的完整譜面，可以縮放、跳到指定小節，下載成圖片帶去練。">
 <link rel="canonical" href="https://pjsk-practicehouse-site.vercel.app/play-assistant.html">
-<meta name="theme-color" content="#1a1a2e">
+<meta name="theme-color" content="#f2f3f7">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Project Sekai 練習屋">
 <meta property="og:title" content="Play Assistant - Project Sekai 練習屋">
-<meta property="og:description" content="打歌助手：選一首歌，直接看每個難度的完整譜面，下載成圖片帶去練。">
+<meta property="og:description" content="打歌助手：選一首歌，看每個難度的完整譜面，可以縮放、跳到指定小節，下載成圖片帶去練。">
 <meta property="og:url" content="https://pjsk-practicehouse-site.vercel.app/play-assistant.html">
 <style>
-  /* 跟段位挑戰系列同一套深色視覺；直角為主，只有譜面圖裡的難度徽章保留圓角 */
+  /* 跟資源中心譜面預覽產生器同一套版面（mk-*）：分頁框、chip 與按鈕 2px 小角、畫布外框直角、卡片與輸入框保留圓角 */
   :root {
-    --gold: #ffd76a;
-    --text: #e9e9f0;
-    --muted: #9a9aae;
-    --panel: rgba(30, 30, 38, 0.92);
-    --panel-2: rgba(255, 255, 255, 0.05);
-    --line: rgba(255, 255, 255, 0.09);
-    --line-2: rgba(255, 255, 255, 0.18);
+    --accent: #0eb3c5; --bg: #f2f3f7; --border: #dee0e3; --border-2: #7a808d;
+    --card: #ffffff; --card-2: #f6f8fb; --cta: #076d76; --ink: #222b3f;
+    --sh-xs: 0 1px 2px rgba(20,29,51,.06);
+    --text: #323a4c; --text-2: #475062; --text-3: #5d6679;
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; color: var(--text);
-    background: linear-gradient(160deg, #1a1a2e 0%, #16213e 55%, #0f3460 100%) fixed;
-    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; line-height: 1.6;
-  }
-  .back-button {
-    position: fixed; top: 22px; left: 22px; width: 44px; height: 44px;
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 2px;
-    display: flex; align-items: center; justify-content: center; text-decoration: none; z-index: 50; transition: background .2s;
-  }
-  .back-button:hover { background: rgba(255,255,255,0.18); }
-  .back-button::before { content: '←'; font-size: 22px; color: #fff; font-weight: 700; }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 96px 22px 80px; }
-  .lede { text-align: center; margin-bottom: 40px; }
-  .lede h1 { font-size: clamp(30px, 6vw, 44px); font-weight: 900; margin: 0 0 14px; color: var(--gold); text-shadow: 0 3px 26px rgba(255,215,106,.3); letter-spacing: .02em; }
-  .lede p { font-size: 16px; color: var(--muted); margin: 0 auto; max-width: 34em; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Noto Sans TC", "Noto Sans JP", "PingFang TC", "Microsoft JhengHei", sans-serif; }
 
-  .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
-  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .back { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 2px; color: var(--ink); text-decoration: none; font-size: 20px; font-weight: 700; flex: none; }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 900; color: var(--ink); letter-spacing: .02em; }
+  .top span { font-size: 12px; color: var(--text-3); }
+  .wrap { padding: 14px; max-width: 1400px; margin: 0 auto; }
 
-  /* 分頁框：框頂三個選項，選哪個顯示哪段；分頁下的小字是目前的值 */
-  .tabs { background: var(--panel); border: 1px solid var(--line); }
-  .tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
-  .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; min-width: 0; padding: 8px 4px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
-  .tab small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--muted); opacity: .8; }
-  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--gold); }
-  .tab[aria-selected="true"] small { color: var(--gold); opacity: 1; }
-  .panel { padding: 16px; }
-  .panel[hidden] { display: none; }
-  .note { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  .mk-grid { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .mk-form { display: grid; gap: 12px; min-width: 0; }
+  .mk-side { position: sticky; top: 76px; display: grid; gap: 10px; min-width: 0; }
+  @media (max-width: 980px) { .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; order: -1; } }
 
-  .search { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; border-radius: 0; outline: none; }
-  .search:focus { border-color: var(--gold); }
-  .results { list-style: none; margin: 10px 0 0; padding: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid var(--line); }
-  .results li { border-bottom: 1px solid var(--line); }
-  .song { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .song img { width: 44px; height: 44px; object-fit: cover; background: #2a2f4a; display: block; }
-  .song b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .song span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .song[aria-current="true"] { background: rgba(255,215,106,.1); }
-  .song[aria-current="true"] b { color: var(--gold); }
+  .mk-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--sh-xs); padding: 14px; }
+  .mk-lbl { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); margin: 8px 0 4px; }
+  .mk-in { width: 100%; padding: 9px 13px; border: 1.5px solid var(--border); border-radius: var(--r-md); background: var(--card-2); color: var(--text); font: inherit; font-size: 14px; outline: 0; }
+  .mk-in:focus { border-color: var(--accent); }
+  .mk-in::placeholder { color: var(--text-3); opacity: .7; }
+  .mk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mk-chip { padding: 5px 11px; border: 1px solid var(--border); border-radius: 2px; background: var(--card-2); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+  .mk-chip[aria-pressed="true"] { color: #fff; border-color: transparent; background: var(--cta); }
+  .mk-chip:disabled { opacity: .35; cursor: not-allowed; }
+  .mk-chip small { font-weight: 500; opacity: .8; }
+  .mk-btn { padding: 8px 14px; border: 1px solid var(--border); border-radius: 2px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; min-height: 36px; }
+  .mk-btn.p { background: var(--cta); color: #fff; border-color: transparent; }
+  .mk-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .mk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .mk-drop { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px dashed var(--border-2); border-radius: var(--r-md); background: var(--card-2); cursor: pointer; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+  .mk-drop b { display: block; color: var(--text); font-size: 13px; }
+  .mk-note { font-size: 12px; color: var(--text-3); line-height: 1.55; margin: 6px 0 0; }
+  .mk-warn { font-size: 12px; color: #b85c00; background: rgba(255,160,80,.14); border: 1px solid rgba(255,160,80,.35); border-radius: var(--r-sm); padding: 7px 10px; margin-top: 8px; line-height: 1.5; }
+  .mk-warn[hidden] { display: none; }
 
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .03em; cursor: pointer; border-radius: 2px; }
-  .chip small { font-weight: 600; font-size: 11.5px; opacity: .75; }
-  .chip[aria-pressed="true"] { color: #fff; border-color: transparent; }
-  .chip:disabled { opacity: .3; cursor: not-allowed; }
-  .lbl { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
-  .chk { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
-  .chk input { width: 18px; height: 18px; accent-color: var(--gold); }
+  /* 分頁框：框頂五個選項，選哪個就只顯示那一段；分頁下方小字是目前的值 */
+  .mk-tabs { padding: 0; overflow: hidden; }
+  .mk-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+  .mk-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 0; padding: 8px 4px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; border-radius: 0; }
+  .mk-tab small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; color: var(--text-3); }
+  .mk-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .mk-tab[aria-selected="true"] small { color: var(--text-2); }
+  .mk-tabp { padding: 14px; }
+  .mk-tabp[hidden] { display: none; }
 
-  /* 譜面區 */
-  .stage { background: var(--panel); border: 1px solid var(--line); }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  .bar .sp { flex: 1; }
-  .btn { min-height: 38px; padding: 0 14px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; border-radius: 2px; }
-  .btn.p { background: var(--gold); color: #1a1a2e; border-color: var(--gold); }
-  .btn:disabled { opacity: .35; cursor: not-allowed; }
-  .zoom { display: inline-flex; align-items: center; }
-  .zoom output { min-width: 52px; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); }
-  .scroll { position: relative; overflow: auto; max-height: 78vh; background: #141726; overscroll-behavior: contain; }
-  .scroll canvas { display: block; }
-  .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); font-size: 14px; background: rgba(20,23,38,.72); }
-  .status[hidden] { display: none; }
+  .mk-results { display: grid; gap: 2px; margin-top: 6px; max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-2); padding: 4px; }
+  .mk-results button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border: 0; background: none; border-radius: var(--r-sm); cursor: pointer; color: var(--text); font: inherit; }
+  .mk-results button:hover, .mk-results button[aria-current="true"] { background: color-mix(in oklab, var(--accent) 14%, transparent); }
+  .mk-results img { width: 36px; height: 36px; object-fit: cover; flex: none; border-radius: var(--r-sm); background: var(--card); }
+  .mk-results .t { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mk-results .s { display: block; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mk-results > span { min-width: 0; }
+  .mk-results .more { padding: 6px 8px; font-size: 12px; color: var(--text-3); }
+  /* 看封面選：格狀曲繪 */
+  .mk-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 6px; max-height: 360px; overflow: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-2); }
+  .mk-covers button { padding: 0; border: 2px solid transparent; background: var(--card); cursor: pointer; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-sm); }
+  .mk-covers button[aria-current="true"] { border-color: var(--accent); }
+  .mk-covers img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .mk-scroll { position: relative; border: 1px solid var(--border); border-radius: 0; overflow: auto; background: #171a2b; max-height: calc(100vh - 230px); min-height: 240px; scrollbar-width: thin; cursor: grab; overscroll-behavior: contain; }
+  .mk-scroll.drag { cursor: grabbing; }
+  .mk-scroll canvas { display: block; }
+  .mk-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; background: rgba(23,26,43,.72); }
+  .mk-status[hidden] { display: none; }
+  .mk-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--text-2); }
+  .mk-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .mk-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 0; }
+  .mk-view { align-items: center; gap: 8px 14px; }
+  .mk-zoom { display: inline-flex; align-items: center; gap: 6px; }
+  .mk-zoom .mk-btn { min-width: 40px; padding-left: 0; padding-right: 0; }
+  .mk-zoom output { min-width: 44px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+  .mk-bar { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .mk-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+  .mk-bar .mk-in { width: 72px; }
+  .mk-sel { min-height: 36px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); color: var(--text); font: inherit; }
 
   /* 觸控回饋：按下立刻有反應（不等重畫），取消雙擊縮放判定與系統高亮 */
-  :is(.tab, .chip, .btn, .song) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s ease-out, filter .08s ease-out; }
-  :is(.tab, .chip, .btn, .song):not(:disabled):active { transform: scale(.96); filter: brightness(.85); transition-duration: 0s; }
-  .tab:active, .song:active { background: var(--panel-2); }
+  :is(.mk-tab, .mk-chip, .mk-btn, .mk-results button, .mk-covers button) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s ease-out, filter .08s ease-out; }
+  :is(.mk-tab, .mk-chip, .mk-btn, .mk-results button, .mk-covers button):not(:disabled):active { transform: scale(.95); filter: brightness(.9); transition-duration: 0s; }
+  .mk-tab:active { background: var(--card-2); }
 </style>
 </head>
 <body>
 
-<a href="index.html" class="back-button" title="返回首頁"></a>
+<header class="top">
+  <a class="back" href="index.html" title="返回首頁" aria-label="返回首頁">←</a>
+  <div><h1>Play Assistant</h1><span>打歌助手 · 譜面預覽</span></div>
+</header>
 
 <div class="wrap">
-  <div class="lede">
-    <h1>Play Assistant</h1>
-    <p>選一首歌，直接看每個難度的完整譜面。時間由下往上、一欄接一欄，可以下載成圖片帶去練。</p>
-  </div>
+  <div class="mk-grid">
+    <div class="mk-form">
+      <div class="mk-card mk-tabs">
+        <div class="mk-tabbar" role="tablist" aria-label="譜面設定">
+          <button type="button" class="mk-tab" role="tab" data-v="song" aria-selected="true">選曲<small id="s-song">未選</small></button>
+          <button type="button" class="mk-tab" role="tab" data-v="diff" aria-selected="false">難度<small id="s-diff">未選</small></button>
+          <button type="button" class="mk-tab" role="tab" data-v="layout" aria-selected="false">版面<small id="s-layout">8 小節／欄</small></button>
+          <button type="button" class="mk-tab" role="tab" data-v="sus" aria-selected="false">譜面檔<small id="s-sus">未上傳</small></button>
+          <button type="button" class="mk-tab" role="tab" data-v="misc" aria-selected="false">其他<small>範例・清除</small></button>
+        </div>
 
-  <div class="grid">
-    <div class="tabs">
-      <div class="tabbar" role="tablist" aria-label="譜面設定">
-        <button type="button" class="tab" role="tab" id="t-song" aria-controls="p-song" aria-selected="true">選曲<small id="s-song">未選</small></button>
-        <button type="button" class="tab" role="tab" id="t-diff" aria-controls="p-diff" aria-selected="false">難度<small id="s-diff">未選</small></button>
-        <button type="button" class="tab" role="tab" id="t-layout" aria-controls="p-layout" aria-selected="false">版面<small id="s-layout">8 小節／欄</small></button>
-      </div>
-      <div class="panel" role="tabpanel" id="p-song" aria-labelledby="t-song">
-        <input class="search" id="q" type="search" placeholder="搜尋曲名或作曲者" aria-label="搜尋曲名或作曲者" autocomplete="off">
-        <ul class="results" id="results"></ul>
-      </div>
-      <div class="panel" role="tabpanel" id="p-diff" aria-labelledby="t-diff" hidden>
-        <p class="note" id="diffNote">先選一首歌</p>
-        <div class="chips" id="diffs"></div>
-      </div>
-      <div class="panel" role="tabpanel" id="p-layout" aria-labelledby="t-layout" hidden>
-        <span class="lbl">每欄小節數</span>
-        <div class="chips" id="mpcs" style="margin-bottom:12px"></div>
-        <label class="chk"><input type="checkbox" id="o-combo" checked>小節編號與累計 combo</label>
-        <label class="chk"><input type="checkbox" id="o-bpm" checked>BPM 與變速點</label>
-        <label class="chk"><input type="checkbox" id="o-skill" checked>技能發動點（SKILL）</label>
+        <div class="mk-tabp" role="tabpanel" data-p="song">
+          <div class="mk-note" style="margin:0 0 8px">官方譜面檔由本站代抓</div>
+          <div class="mk-chips" style="margin-bottom:8px">
+            <button type="button" class="mk-chip" data-lang="jp" aria-pressed="true">日文</button>
+            <button type="button" class="mk-chip" data-lang="zh" aria-pressed="false">中文</button>
+            <span class="mk-note" style="margin:0;align-self:center">曲名語言</span>
+          </div>
+          <div style="display:flex;gap:8px"><input class="mk-in" style="flex:1;min-width:0" id="q" type="search" placeholder="搜尋曲名或作曲者" aria-label="搜尋曲名或作曲者" autocomplete="off"><button type="button" class="mk-btn p" id="coverBtn" style="flex:none" aria-pressed="false">看封面選</button></div>
+          <div id="results"></div>
+          <div class="mk-note">中文、日文曲名與作曲者都能搜</div>
+        </div>
+
+        <div class="mk-tabp" role="tabpanel" data-p="diff" hidden>
+          <div class="mk-note" style="margin:0 0 8px" id="diffNote">先選一首歌</div>
+          <div class="mk-chips" id="diffs"></div>
+        </div>
+
+        <div class="mk-tabp" role="tabpanel" data-p="layout" hidden>
+          <div class="mk-lbl" style="margin-top:0">每欄小節數</div>
+          <div class="mk-chips" id="mpcs"></div>
+          <label class="mk-lbl" style="cursor:pointer;margin-top:10px"><input type="checkbox" id="o-combo" checked style="accent-color:var(--accent);width:16px;height:16px">每小節左邊標小節數、右邊標累計 combo</label>
+          <label class="mk-lbl" style="cursor:pointer"><input type="checkbox" id="o-bpm" checked style="accent-color:var(--accent);width:16px;height:16px">標 BPM 與變速點</label>
+          <label class="mk-lbl" style="cursor:pointer"><input type="checkbox" id="o-skill" checked style="accent-color:var(--accent);width:16px;height:16px">標技能發動點（SKILL）</label>
+        </div>
+
+        <div class="mk-tabp" role="tabpanel" data-p="sus" hidden>
+          <div class="mk-note" style="margin:0 0 8px">Ched／MikuMikuWorld 匯出的 .sus</div>
+          <label class="mk-drop"><span><b>選擇 .sus 檔</b>上傳自己的譜面看效果。畫面上的曲名用下面這格。</span><input type="file" id="file" accept=".sus,.txt,text/plain" style="display:none"></label>
+          <input class="mk-in" type="text" id="customTitle" maxlength="80" placeholder="自訂標題（上傳譜面時用）" style="margin-top:8px">
+          <div class="mk-warn" id="susWarn" hidden></div>
+        </div>
+
+        <div class="mk-tabp" role="tabpanel" data-p="misc" hidden>
+          <div class="mk-row"><button type="button" class="mk-btn" id="demo">看範例譜面</button><button type="button" class="mk-btn" id="clear">清除</button></div>
+          <div class="mk-note">範例是手寫的一小段，各種音符都有一個。</div>
+        </div>
       </div>
     </div>
 
-    <div class="stage">
-      <div class="bar">
-        <span class="zoom"><button type="button" class="btn" id="zOut" aria-label="縮小">−</button><output id="zv">100%</output><button type="button" class="btn" id="zIn" aria-label="放大">＋</button></span>
-        <button type="button" class="btn" id="zFit">符合寬度</button>
-        <span class="sp"></span>
-        <button type="button" class="btn p" id="dl" disabled>下載 PNG</button>
+    <div class="mk-side">
+      <div class="mk-row mk-view">
+        <span class="mk-chips"><button type="button" class="mk-chip" data-mode="read" aria-pressed="true">閱讀</button><button type="button" class="mk-chip" data-mode="all" aria-pressed="false">整張</button></span>
+        <span class="mk-zoom"><button type="button" class="mk-btn" id="zOut" aria-label="縮小">−</button><output id="zv">100%</output><button type="button" class="mk-btn" id="zIn" aria-label="放大">＋</button></span>
+        <form class="mk-bar" id="jump"><label>跳到第 <input class="mk-in" type="number" id="bar" min="1" inputmode="numeric" placeholder="1"> 小節</label><button type="submit" class="mk-btn">前往</button></form>
       </div>
-      <div class="scroll" id="scroll">
-        <canvas id="cv" width="1200" height="500" aria-label="譜面預覽"></canvas>
-        <div class="status" id="status" hidden></div>
+      <div class="mk-scroll" id="scroll"><canvas id="cv" width="1200" height="500" aria-label="譜面預覽"></canvas><div class="mk-status" id="status" hidden></div></div>
+      <div class="mk-row">
+        <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px">倍率 <select class="mk-sel" id="exs"><option value="1">1x</option><option value="2">2x（高解析）</option></select></label>
+        <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer"><input type="checkbox" id="ext" style="width:18px;height:18px;accent-color:var(--accent)"> 透明背景（PNG）</label>
+        <button type="button" class="mk-btn p" id="png" disabled>下載 PNG</button>
+        <button type="button" class="mk-btn" id="jpg" disabled>下載 JPG（較小）</button>
       </div>
+      <div class="mk-legend" aria-label="圖例"><span><i style="background:#3fc8ff"></i>點擊</span><span><i style="background:#ffd43b"></i>關鍵</span><span><i style="background:#ff6b9d"></i>滑鍵</span><span><i style="background:#5be38b"></i>長條</span><span><i style="background:#a5c8ff"></i>引導線</span><span><i style="background:#8fe8ff;height:3px"></i>軌跡</span></div>
+      <details class="mk-note"><summary style="cursor:pointer;font-weight:700;color:var(--text-2);min-height:28px">怎麼看（完整說明）</summary>時間由下往上、一欄接一欄；藍色是點擊、黃色是關鍵（critical）、粉紅帶箭頭是滑鍵、細條是軌跡（trace）、綠色帶狀是長條（黃色帶狀是關鍵長條）、淡藍帶狀是引導線（guide）。小節線左邊是小節編號、右邊是打到那條線為止的累計 combo。按住畫布可以拖曳捲動。</details>
     </div>
   </div>
 </div>
 
 <script type="module">
-  import { parseSus, buildChart } from './js/sus.js';
+  import { parseSus, buildChart, DEMO } from './js/sus.js';
   import { renderChart } from './js/chart-render.js';
 
   const DIFFS = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
-  const DIFF_COL = { easy: '#5bd15b', normal: '#4aa8ff', hard: '#ffb340', expert: '#ff5a7a', master: '#c95cff', append: 'linear-gradient(135deg,#c56ef5,#ff74b4)' };
+  const DIFF_BG = { easy: '#5bd15b', normal: '#4aa8ff', hard: '#ffb340', expert: '#ff5a7a', master: '#c95cff', append: 'linear-gradient(135deg,#c56ef5,#ff74b4)' };
   const MPC = [4, 6, 8, 10, 12, 16];
+  const ZMIN = 0.2, ZMAX = 1.6;
   const $ = id => document.getElementById(id);
   const cv = $('cv'), scroll = $('scroll');
 
-  // 狀態：歌、難度、版面；C 是給 renderChart 的譜面資料（不放 DOM）
-  const S = { songs: [], song: null, diff: '', tab: 'song', zoom: 0 };
+  // S：介面狀態；cp：版面選項（給 renderChart）；C：目前的譜面（給 renderChart，不放 DOM）
+  // 手機預設「整張」（一眼看完再放大），寬螢幕預設「閱讀」（原尺寸）
+  const S = { songs: [], song: null, diff: '', tab: 'song', lang: 'jp', covers: false, mode: matchMedia('(max-width: 980px)').matches ? 'all' : 'read', zoom: 1, susName: '' };
   const cp = { mpc: 8, combo: true, bpm: true, skill: true };
-  const C = { score: null, chart: null, title: '', artist: '', diff: '', level: 0, jacket: null, officialNotes: 0, hl: -1, exp: null, mpos: [] };
+  const C = { score: null, chart: null, title: '', artist: '', diff: '', level: 0, jacket: null, jacketFor: 0, officialNotes: 0, hl: -1, exp: null, mpos: [] };
   let req = 0;
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const status = t => { $('status').hidden = !t; $('status').textContent = t || ''; };
+  const songTitle = s => (S.lang === 'zh' && s.titleZh) ? s.titleZh : s.title;
+  const pressed = (sel, test) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', test(b)));
 
   /* ---------- 分頁 ---------- */
   const setTab = k => {
     S.tab = k;
-    for (const t of ['song', 'diff', 'layout']) { $('t-' + t).setAttribute('aria-selected', t === k); $('p-' + t).hidden = t !== k; }
+    document.querySelectorAll('.mk-tab').forEach(t => t.setAttribute('aria-selected', t.dataset.v === k));
+    document.querySelectorAll('.mk-tabp').forEach(p => { p.hidden = p.dataset.p !== k; });
   };
-  for (const t of ['song', 'diff', 'layout']) $('t-' + t).onclick = () => setTab(t);
+  document.querySelectorAll('.mk-tab').forEach(t => t.onclick = () => setTab(t.dataset.v));
   const summary = () => {
-    $('s-song').textContent = S.song ? (S.song.titleZh || S.song.title) : '未選';
-    $('s-diff').textContent = S.diff ? S.diff.toUpperCase() + (S.song?.levels?.[S.diff] ? ' ' + S.song.levels[S.diff] : '') : '未選';
+    $('s-song').textContent = S.song ? songTitle(S.song) : C.score ? (C.title || '自訂') : '未選';
+    const lv = S.song?.levels?.[S.diff];
+    $('s-diff').textContent = S.diff ? S.diff.toUpperCase() + (lv != null ? ' ' + lv : '') : '未選';
     $('s-layout').textContent = cp.mpc + ' 小節／欄';
+    $('s-sus').textContent = S.susName || '未上傳';
   };
 
   /* ---------- 選曲 ---------- */
@@ -180,56 +222,96 @@
   const listSongs = () => {
     const q = norm($('q').value.trim());
     const hit = q ? S.songs.filter(s => [s.title, s.titleZh, s.composer, s.arranger, s.lyricist].some(v => norm(v).includes(q))) : S.songs.slice().reverse();
+    const cur = id => S.song && S.song.id === id;
+    if (S.covers) {
+      const top = hit.slice(0, 120);
+      $('results').innerHTML = `<div class="mk-covers">${top.map(s => `<button type="button" data-id="${s.id}" aria-current="${cur(s.id)}" title="${esc(songTitle(s))}"><img src="${esc(s.jacket)}" alt="${esc(songTitle(s))}" loading="lazy" width="72" height="72"></button>`).join('')}</div>`
+        + (hit.length > top.length ? `<div class="mk-note">還有 ${hit.length - top.length} 首，打字縮小範圍</div>` : '');
+      return;
+    }
     const top = hit.slice(0, 40);
-    $('results').innerHTML = top.length ? top.map(s => `<li><button type="button" class="song" data-id="${s.id}" aria-current="${S.song && S.song.id === s.id}"><img src="${esc(s.jacket)}" alt="" loading="lazy" width="44" height="44"><span><b>${esc(s.titleZh || s.title)}</b><span>${esc(s.titleZh ? s.title + ' · ' : '')}${esc(s.composer)}</span></span></button></li>`).join('')
-      + (hit.length > top.length ? `<li class="note" style="padding:8px 4px;margin:0">還有 ${hit.length - top.length} 首，打更多字縮小範圍</li>` : '')
-      : '<li class="note" style="padding:8px 4px;margin:0">找不到</li>';
+    $('results').innerHTML = `<div class="mk-results">${top.length ? top.map(s => {
+      const other = S.lang === 'zh' ? (s.titleZh ? s.title : '') : (s.titleZh || '');
+      return `<button type="button" data-id="${s.id}" aria-current="${cur(s.id)}"><img src="${esc(s.jacket)}" alt="" loading="lazy" width="36" height="36"><span><span class="t">${esc(songTitle(s))}</span><span class="s">${esc((other ? other + ' · ' : '') + (s.composer || ''))}</span></span></button>`;
+    }).join('') : '<div class="more">找不到</div>'}${hit.length > top.length ? `<div class="more">還有 ${hit.length - top.length} 首，打更多字縮小範圍</div>` : ''}</div>`;
   };
   $('q').addEventListener('input', () => { clearTimeout(listSongs.t); listSongs.t = setTimeout(listSongs, 120); });
-  $('results').addEventListener('click', e => { const b = e.target.closest('.song'); if (!b) return; pickSong(+b.dataset.id); });
+  $('results').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) pickSong(+b.dataset.id); });
+  $('coverBtn').onclick = () => { S.covers = !S.covers; $('coverBtn').setAttribute('aria-pressed', S.covers); $('coverBtn').textContent = S.covers ? '看清單' : '看封面選'; listSongs(); };
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
+    S.lang = b.dataset.lang; pressed('[data-lang]', x => x.dataset.lang === S.lang); listSongs(); summary();
+    if (S.song && C.score) { C.title = songTitle(S.song); later(); }
+  });
 
   const pickSong = (id, d) => {
     const s = S.songs.find(x => x.id === id); if (!s) return;
-    S.song = s;
+    S.song = s; S.susName = '';
     const has = DIFFS.filter(k => s.levels && s.levels[k] != null);
     S.diff = d && has.includes(d) ? d : has.includes(S.diff) ? S.diff : has.includes('master') ? 'master' : has[has.length - 1] || '';
-    listSongs(); diffChips(); summary();
-    setTab('diff');
-    load();
+    listSongs(); diffChips(); summary(); setTab('diff'); load();
   };
 
   /* ---------- 難度 ---------- */
   const diffChips = () => {
     const s = S.song;
-    $('diffNote').textContent = s ? (s.titleZh || s.title) : '先選一首歌';
+    $('diffNote').textContent = s ? songTitle(s) : '先選一首歌（上傳的譜面不分難度）';
     $('diffs').innerHTML = DIFFS.map(k => {
-      const lv = s?.levels?.[k], on = k === S.diff;
-      return `<button type="button" class="chip" data-v="${k}" aria-pressed="${on}" ${lv == null ? 'disabled' : ''} style="${on ? 'background:' + DIFF_COL[k] : ''}">${k.toUpperCase()}${lv != null ? `<small>Lv.${lv}${s.notes?.[k] ? ' · ' + s.notes[k] : ''}</small>` : ''}</button>`;
+      const lv = s?.levels?.[k], on = !!s && k === S.diff;
+      return `<button type="button" class="mk-chip" data-v="${k}" aria-pressed="${on}" ${!s || lv == null ? 'disabled' : ''} style="${on ? 'background:' + DIFF_BG[k] : ''}">${k.toUpperCase()}${lv != null ? `<small>Lv.${lv}${s.notes?.[k] ? ' · ' + s.notes[k] : ''}</small>` : ''}</button>`;
     }).join('');
   };
-  $('diffs').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b || b.disabled) return; S.diff = b.dataset.v; diffChips(); summary(); load(); });
+  $('diffs').addEventListener('click', e => { const b = e.target.closest('.mk-chip'); if (!b || b.disabled) return; S.diff = b.dataset.v; diffChips(); summary(); load(); });
 
   /* ---------- 版面 ---------- */
-  const mpcChips = () => { $('mpcs').innerHTML = MPC.map(v => `<button type="button" class="chip" data-v="${v}" aria-pressed="${v === cp.mpc}" style="${v === cp.mpc ? 'background:#3a4a6b' : ''}">${v}</button>`).join(''); };
-  $('mpcs').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; cp.mpc = +b.dataset.v; mpcChips(); summary(); later(); });
+  const mpcChips = () => { $('mpcs').innerHTML = MPC.map(v => `<button type="button" class="mk-chip" data-v="${v}" aria-pressed="${v === cp.mpc}">${v}</button>`).join(''); };
+  $('mpcs').addEventListener('click', e => { const b = e.target.closest('.mk-chip'); if (!b) return; cp.mpc = +b.dataset.v; C.hl = -1; mpcChips(); summary(); later(); });
   for (const k of ['combo', 'bpm', 'skill']) $('o-' + k).onchange = e => { cp[k] = e.target.checked; later(); };
+
+  /* ---------- 檢視：閱讀（自訂縮放）／整張（塞進框寬）、縮放、跳小節、拖曳捲動 ---------- */
+  const fit = () => Math.min(1, (scroll.clientWidth - 2) / cv.width);
+  const zoomNow = () => S.mode === 'all' ? fit() : S.zoom;
+  const applyZoom = () => {
+    const z = zoomNow();
+    cv.style.width = Math.round(cv.width * z) + 'px'; cv.style.height = Math.round(cv.height * z) + 'px';
+    $('zv').textContent = Math.round(z * 100) + '%';
+  };
+  const setMode = m => { S.mode = m; pressed('[data-mode]', b => b.dataset.mode === m); applyZoom(); };
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  const zoomBy = f => {
+    const z0 = zoomNow(), z1 = Math.min(ZMAX, Math.max(ZMIN, z0 * f));
+    const cx = scroll.scrollLeft + scroll.clientWidth / 2, cy = scroll.scrollTop + scroll.clientHeight / 2;   // 以畫面中心為準縮放
+    S.zoom = z1; setMode('read');
+    scroll.scrollLeft = cx * z1 / z0 - scroll.clientWidth / 2; scroll.scrollTop = cy * z1 / z0 - scroll.clientHeight / 2;
+  };
+  $('zIn').onclick = () => zoomBy(1.25);
+  $('zOut').onclick = () => zoomBy(1 / 1.25);
+  addEventListener('resize', () => { if (S.mode === 'all') applyZoom(); });
+
+  $('jump').onsubmit = e => {
+    e.preventDefault();
+    if (!C.score) return;
+    const n = Math.round(+$('bar').value), m = C.score.measures.length;
+    if (!(n >= 1 && n <= m)) { $('bar').value = ''; $('bar').placeholder = '1–' + m; return; }
+    C.hl = n - 1; draw();
+    const p = C.mpos[n - 1]; if (!p) return;
+    const z = zoomNow();
+    scroll.scrollTo({ left: p.x * z - 20, top: p.y * z - scroll.clientHeight / 2, behavior: 'smooth' });
+  };
+
+  // 滑鼠拖曳捲動（觸控用原生捲動）
+  { let d = null;
+    scroll.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; d = { x: e.clientX, y: e.clientY, l: scroll.scrollLeft, t: scroll.scrollTop }; scroll.classList.add('drag'); scroll.setPointerCapture(e.pointerId); });
+    scroll.addEventListener('pointermove', e => { if (!d) return; scroll.scrollLeft = d.l - (e.clientX - d.x); scroll.scrollTop = d.t - (e.clientY - d.y); });
+    const up = () => { d = null; scroll.classList.remove('drag'); };
+    scroll.addEventListener('pointerup', up); scroll.addEventListener('pointercancel', up); }
 
   /* ---------- 畫 ---------- */
   // 先讓按鈕狀態畫出來，下一幀之後才重畫譜面（重畫是最重的一步）
   const later = () => { clearTimeout(later.t); requestAnimationFrame(() => { later.t = setTimeout(draw, 0); }); };
-  const fitScale = () => Math.min(1, (scroll.clientWidth - 2) / cv.width);
-  const applyZoom = () => {
-    const z = S.zoom || fitScale();
-    cv.style.width = Math.round(cv.width * z) + 'px'; cv.style.height = Math.round(cv.height * z) + 'px';
-    $('zv').textContent = Math.round(z * 100) + '%';
-  };
-  const draw = () => { renderChart(cv, C, cp); applyZoom(); $('dl').disabled = !C.score; };
-  $('zIn').onclick = () => { S.zoom = Math.min(1.6, (S.zoom || fitScale()) * 1.25); applyZoom(); };
-  $('zOut').onclick = () => { S.zoom = Math.max(0.15, (S.zoom || fitScale()) / 1.25); applyZoom(); };
-  $('zFit').onclick = () => { S.zoom = 0; applyZoom(); };
-  addEventListener('resize', () => { if (!S.zoom) applyZoom(); });
+  const draw = () => { renderChart(cv, C, cp); applyZoom(); $('png').disabled = $('jpg').disabled = !C.score; };
+  const toBottom = () => { scroll.scrollTop = scroll.scrollHeight; scroll.scrollLeft = 0; };   // 時間由下往上：從第一小節開始看
 
-  const loadImg = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
   async function load() {
     const s = S.song, d = S.diff; if (!s || !d) return;
     const my = ++req;
@@ -241,33 +323,68 @@
       if (!r.ok) throw new Error(r.status === 404 ? '這首沒有這個難度的譜面' : '譜面讀取失敗（' + r.status + '）');
       const score = parseSus(await r.text());
       if (my !== req) return;
-      Object.assign(C, { score, chart: buildChart(score), title: s.titleZh || s.title, artist: s.composer || '', diff: d, level: s.levels[d] || 0, jacket, jacketFor: s.id, officialNotes: (s.notes && s.notes[d]) || 0 });
-      status(''); draw();
-      scroll.scrollTop = scroll.scrollHeight;   // 時間由下往上：從第一小節（底部）開始看
+      Object.assign(C, { score, chart: buildChart(score), title: songTitle(s), artist: s.composer || '', diff: d, level: s.levels[d] || 0, jacket, jacketFor: s.id, officialNotes: (s.notes && s.notes[d]) || 0, hl: -1 });
+      status(''); draw(); toBottom();
     } catch (e) {
       if (my !== req) return;
       status(e.message || '譜面讀取失敗');
     }
   }
 
-  /* ---------- 下載 ---------- */
-  $('dl').onclick = () => {
-    if (!C.score) return;
-    const out = document.createElement('canvas'); C.exp = { s: 1, tr: false };
-    const keep = C.mpos;
-    try { renderChart(out, C, cp); } finally { C.exp = null; C.mpos = keep; }
-    out.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'chart-' + S.song.id + '-' + S.diff + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  // 上傳的 .sus 與範例譜面：不屬於任何一首歌
+  const loadText = (text, opt) => {
+    let score;
+    try { score = parseSus(text); } catch { score = null; }
+    if (!score || (!score.taps.length && !score.slides.length)) { $('susWarn').hidden = false; $('susWarn').textContent = '這個檔裡讀不到音符，確認是不是 .sus 譜面檔'; return false; }
+    $('susWarn').hidden = true;
+    req++; S.song = null; S.diff = '';
+    history.replaceState(null, '', location.pathname);
+    Object.assign(C, { score, chart: buildChart(score), title: opt.title || score.meta.TITLE || '自訂譜面', artist: opt.artist ?? (score.meta.ARTIST || ''), diff: opt.diff || '', level: 0, jacket: null, jacketFor: 0, officialNotes: 0, hl: -1 });
+    status(''); listSongs(); diffChips(); summary(); draw(); toBottom();
+    return true;
+  };
+  $('file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const ok = loadText(await f.text(), { title: $('customTitle').value.trim() || f.name.replace(/\.\w+$/, '') });
+    if (ok) { S.susName = f.name; summary(); }
+    e.target.value = '';
+  };
+  $('customTitle').oninput = () => { if (S.susName && C.score) { C.title = $('customTitle').value.trim() || S.susName.replace(/\.\w+$/, ''); summary(); later(); } };
+  $('demo').onclick = () => { S.susName = ''; loadText(DEMO, { title: '範例譜面', artist: 'Project Sekai 練習屋', diff: 'master' }); };
+  $('clear').onclick = () => {
+    req++; S.song = null; S.diff = ''; S.susName = '';
+    Object.assign(C, { score: null, chart: null, title: '', diff: '', jacket: null, jacketFor: 0, hl: -1 });
+    history.replaceState(null, '', location.pathname);
+    status(''); listSongs(); diffChips(); summary(); draw(); setTab('song');
   };
 
+  /* ---------- 下載：另開畫布照倍率重畫（透明背景只拿掉外圍底色，JPG 沒有透明） ---------- */
+  const exportAs = type => {
+    if (!C.score) return;
+    const jpg = type === 'image/jpeg', sc = +$('exs').value === 2 ? 2 : 1, tr = !jpg && $('ext').checked;
+    const out = document.createElement('canvas'), keepPos = C.mpos, keepHl = C.hl;
+    C.exp = { s: sc, tr }; C.hl = -1;
+    try { renderChart(out, C, cp); } finally { C.exp = null; C.mpos = keepPos; C.hl = keepHl; }
+    const base = S.song ? 'chart-' + S.song.id + '-' + S.diff : 'chart-' + (C.title || 'custom').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
+    out.toBlob(b => {
+      if (!b) { status('匯出失敗（圖太大，試試 1x 或 JPG）'); setTimeout(() => status(''), 2500); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+      a.download = base + (sc > 1 ? '-2x' : '') + (tr ? '-transparent' : '') + (jpg ? '.jpg' : '.png');
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, type, jpg ? 0.92 : undefined);
+  };
+  $('png').onclick = () => exportAs('image/png');
+  $('jpg').onclick = () => exportAs('image/jpeg');
+
   /* ---------- 開始：讀曲庫；網址帶 ?id=&d= 就直接開那首 ---------- */
-  mpcChips(); diffChips(); summary(); draw();
+  mpcChips(); diffChips(); summary(); setMode(S.mode); draw();
   try {
     const j = await (await fetch('data/songs.json')).json();
     S.songs = j.songs || [];
     listSongs();
     const u = new URLSearchParams(location.search), id = +u.get('id');
     if (id) pickSong(id, String(u.get('d') || '').toLowerCase());
-  } catch { $('results').innerHTML = '<li class="note" style="padding:8px 4px;margin:0">曲庫讀取失敗，重新整理再試一次</li>'; }
+  } catch { $('results').innerHTML = '<div class="mk-note">曲庫讀取失敗，重新整理再試一次</div>'; }
 </script>
 </body>
 </html>
