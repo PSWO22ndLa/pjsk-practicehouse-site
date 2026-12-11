@@ -81,7 +81,7 @@
 
   .mk-scroll { position: relative; border: 1px solid var(--border); border-radius: 0; overflow: auto; background: #171a2b; max-height: calc(100vh - 230px); min-height: 240px; scrollbar-width: thin; cursor: grab; overscroll-behavior: contain; }
   .mk-scroll.drag { cursor: grabbing; }
-  .mk-scroll canvas { display: block; }
+  .mk-scroll canvas { display: block; margin: 0 auto; }   /* 畫布比框窄時置中，不會右邊一大片空白 */
   .mk-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; background: rgba(23,26,43,.72); }
   .mk-status[hidden] { display: none; }
   .mk-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--text-2); }
@@ -192,8 +192,8 @@
   const cv = $('cv'), scroll = $('scroll');
 
   // S：介面狀態；cp：版面選項（給 renderChart）；C：目前的譜面（給 renderChart，不放 DOM）
-  // 手機預設「整張」（一眼看完再放大），寬螢幕預設「閱讀」（原尺寸）
-  const S = { songs: [], song: null, diff: '', tab: 'song', lang: 'jp', covers: false, mode: matchMedia('(max-width: 980px)').matches ? 'all' : 'read', zoom: 1, susName: '' };
+  // zoom 0＝自動：閱讀模式預設一欄剛好塞滿框寬（手機上也看得清楚），按 ± 之後才固定
+  const S = { songs: [], song: null, diff: '', tab: 'song', lang: 'jp', covers: false, mode: 'read', zoom: 0, susName: '' };
   const cp = { mpc: 8, combo: true, bpm: true, skill: true };
   const C = { score: null, chart: null, title: '', artist: '', diff: '', level: 0, jacket: null, jacketFor: 0, officialNotes: 0, hl: -1, exp: null, mpos: [] };
   let req = 0;
@@ -270,7 +270,8 @@
 
   /* ---------- 檢視：閱讀（自訂縮放）／整張（塞進框寬）、縮放、跳小節、拖曳捲動 ---------- */
   const fit = () => Math.min(1, (scroll.clientWidth - 2) / cv.width);
-  const zoomNow = () => S.mode === 'all' ? fit() : S.zoom;
+  const autoRead = () => { const w = scroll.clientWidth - 2, col = C.lay ? C.lay.colW + 56 : cv.width; return Math.max(ZMIN, Math.min(1, w / col)); };
+  const zoomNow = () => S.mode === 'all' ? fit() : (S.zoom || autoRead());
   const applyZoom = () => {
     const z = zoomNow();
     cv.style.width = Math.round(cv.width * z) + 'px'; cv.style.height = Math.round(cv.height * z) + 'px';
@@ -286,7 +287,7 @@
   };
   $('zIn').onclick = () => zoomBy(1.25);
   $('zOut').onclick = () => zoomBy(1 / 1.25);
-  addEventListener('resize', () => { if (S.mode === 'all') applyZoom(); });
+  addEventListener('resize', () => { if (S.mode === 'all' || !S.zoom) applyZoom(); });
 
   $('jump').onsubmit = e => {
     e.preventDefault();
@@ -318,7 +319,8 @@
     const k = Math.min(2, Math.sqrt((ios ? 16e6 : 64e6) / (w * h)), 32000 / w, 32000 / h);
     o[0].text = '標準 ' + w + '×' + h; o[1].text = '大 ' + Math.round(w * k) + '×' + Math.round(h * k);
   };
-  const toBottom = () => { scroll.scrollTop = scroll.scrollHeight; scroll.scrollLeft = 0; };   // 時間由下往上：從第一小節開始看
+  // 時間由下往上：從第一小節（第一欄底部）開始看
+  const toBottom = () => { scroll.scrollTop = scroll.scrollHeight; scroll.scrollLeft = C.lay ? Math.max(0, C.lay.pad * zoomNow() - 8) : 0; };
 
   const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
   async function load() {
@@ -386,7 +388,7 @@
   $('jpg').onclick = () => exportAs('image/jpeg');
 
   /* ---------- 開始：讀曲庫；網址帶 ?id=&d= 就直接開那首 ---------- */
-  mpcChips(); diffChips(); summary(); setMode(S.mode); draw();
+  mpcChips(); diffChips(); summary(); draw();
   try {
     const j = await (await fetch('data/songs.json')).json();
     S.songs = j.songs || [];
