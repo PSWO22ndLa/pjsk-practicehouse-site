@@ -168,7 +168,8 @@
       </div>
       <div class="mk-scroll" id="scroll"><canvas id="cv" width="1200" height="500" aria-label="譜面預覽"></canvas><div class="mk-status" id="status" hidden></div></div>
       <div class="mk-row">
-        <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px">倍率 <select class="mk-sel" id="exs"><option value="1">1x</option><option value="2">2x（高解析）</option></select></label>
+        <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px">尺寸 <select class="mk-sel" id="exs"><option value="1">標準</option><option value="2">大（2 倍）</option></select></label>
+        <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px">畫質（JPG） <select class="mk-sel" id="exq"><option value="0.92">高</option><option value="0.8">中</option><option value="0.6">低</option></select></label>
         <label class="mk-note" style="margin:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer"><input type="checkbox" id="ext" style="width:18px;height:18px;accent-color:var(--accent)"> 透明背景（PNG）</label>
         <button type="button" class="mk-btn p" id="png" disabled>下載 PNG</button>
         <button type="button" class="mk-btn" id="jpg" disabled>下載 JPG（較小）</button>
@@ -308,7 +309,15 @@
   /* ---------- 畫 ---------- */
   // 先讓按鈕狀態畫出來，下一幀之後才重畫譜面（重畫是最重的一步）
   const later = () => { clearTimeout(later.t); requestAnimationFrame(() => { later.t = setTimeout(draw, 0); }); };
-  const draw = () => { renderChart(cv, C, cp); applyZoom(); $('png').disabled = $('jpg').disabled = !C.score; };
+  const draw = () => { renderChart(cv, C, cp); applyZoom(); $('png').disabled = $('jpg').disabled = !C.score; sizeLabels(); };
+  // 尺寸選項後面標實際像素（2 倍可能被畫布面積上限縮小，標的是上限內的估計值）
+  const sizeLabels = () => {
+    const o = $('exs').options, w = C.score ? cv.width : 0, h = C.score ? cv.height : 0;
+    if (!w) { o[0].text = '標準'; o[1].text = '大（2 倍）'; return; }
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const k = Math.min(2, Math.sqrt((ios ? 16e6 : 64e6) / (w * h)), 32000 / w, 32000 / h);
+    o[0].text = '標準 ' + w + '×' + h; o[1].text = '大 ' + Math.round(w * k) + '×' + Math.round(h * k);
+  };
   const toBottom = () => { scroll.scrollTop = scroll.scrollHeight; scroll.scrollLeft = 0; };   // 時間由下往上：從第一小節開始看
 
   const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
@@ -371,7 +380,7 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(b);
       a.download = base + (sc > 1 ? '-2x' : '') + (tr ? '-transparent' : '') + (jpg ? '.jpg' : '.png');
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    }, type, jpg ? 0.92 : undefined);
+    }, type, jpg ? +$('exq').value : undefined);
   };
   $('png').onclick = () => exportAs('image/png');
   $('jpg').onclick = () => exportAs('image/jpeg');
