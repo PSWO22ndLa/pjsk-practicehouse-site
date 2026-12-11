@@ -14,6 +14,9 @@ const UPSTREAM = 'https://storage.sekai.best/sekai-jp-assets/music/jacket';
 const NAME_RX = /^jacket_s_[0-9a-z_]{1,32}$/i;
 
 module.exports = async (req, res) => {
+  // 譜面代理借用這個 function（Hobby 方案 12 個 function 上限），見 api/_chart.js
+  if (req.query.kind === 'chart') return require('./_chart.js')(req, res);
+
   const name = String(req.query.n || '');
 
   if (!NAME_RX.test(name)) {

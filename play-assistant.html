@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Play Assistant - Project Sekai 練習屋</title>
+<meta name="description" content="打歌助手：選一首歌，直接看每個難度的完整譜面，下載成圖片帶去練。">
+<link rel="canonical" href="https://pjsk-practicehouse-site.vercel.app/play-assistant.html">
+<meta name="theme-color" content="#1a1a2e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Project Sekai 練習屋">
+<meta property="og:title" content="Play Assistant - Project Sekai 練習屋">
+<meta property="og:description" content="打歌助手：選一首歌，直接看每個難度的完整譜面，下載成圖片帶去練。">
+<meta property="og:url" content="https://pjsk-practicehouse-site.vercel.app/play-assistant.html">
+<style>
+  /* 跟段位挑戰系列同一套深色視覺；直角為主，只有譜面圖裡的難度徽章保留圓角 */
+  :root {
+    --gold: #ffd76a;
+    --text: #e9e9f0;
+    --muted: #9a9aae;
+    --panel: rgba(30, 30, 38, 0.92);
+    --panel-2: rgba(255, 255, 255, 0.05);
+    --line: rgba(255, 255, 255, 0.09);
+    --line-2: rgba(255, 255, 255, 0.18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    background: linear-gradient(160deg, #1a1a2e 0%, #16213e 55%, #0f3460 100%) fixed;
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; line-height: 1.6;
+  }
+  .back-button {
+    position: fixed; top: 22px; left: 22px; width: 44px; height: 44px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 2px;
+    display: flex; align-items: center; justify-content: center; text-decoration: none; z-index: 50; transition: background .2s;
+  }
+  .back-button:hover { background: rgba(255,255,255,0.18); }
+  .back-button::before { content: '←'; font-size: 22px; color: #fff; font-weight: 700; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 96px 22px 80px; }
+  .lede { text-align: center; margin-bottom: 40px; }
+  .lede h1 { font-size: clamp(30px, 6vw, 44px); font-weight: 900; margin: 0 0 14px; color: var(--gold); text-shadow: 0 3px 26px rgba(255,215,106,.3); letter-spacing: .02em; }
+  .lede p { font-size: 16px; color: var(--muted); margin: 0 auto; max-width: 34em; }
+
+  .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  /* 分頁框：框頂三個選項，選哪個顯示哪段；分頁下的小字是目前的值 */
+  .tabs { background: var(--panel); border: 1px solid var(--line); }
+  .tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; min-width: 0; padding: 8px 4px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .tab small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--muted); opacity: .8; }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--gold); }
+  .tab[aria-selected="true"] small { color: var(--gold); opacity: 1; }
+  .panel { padding: 16px; }
+  .panel[hidden] { display: none; }
+  .note { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+
+  .search { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; border-radius: 0; outline: none; }
+  .search:focus { border-color: var(--gold); }
+  .results { list-style: none; margin: 10px 0 0; padding: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid var(--line); }
+  .results li { border-bottom: 1px solid var(--line); }
+  .song { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .song img { width: 44px; height: 44px; object-fit: cover; background: #2a2f4a; display: block; }
+  .song b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .song span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .song[aria-current="true"] { background: rgba(255,215,106,.1); }
+  .song[aria-current="true"] b { color: var(--gold); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .03em; cursor: pointer; border-radius: 2px; }
+  .chip small { font-weight: 600; font-size: 11.5px; opacity: .75; }
+  .chip[aria-pressed="true"] { color: #fff; border-color: transparent; }
+  .chip:disabled { opacity: .3; cursor: not-allowed; }
+  .lbl { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .chk { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+  .chk input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+  /* 譜面區 */
+  .stage { background: var(--panel); border: 1px solid var(--line); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .bar .sp { flex: 1; }
+  .btn { min-height: 38px; padding: 0 14px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; border-radius: 2px; }
+  .btn.p { background: var(--gold); color: #1a1a2e; border-color: var(--gold); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .zoom { display: inline-flex; align-items: center; }
+  .zoom output { min-width: 52px; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .scroll { position: relative; overflow: auto; max-height: 78vh; background: #141726; overscroll-behavior: contain; }
+  .scroll canvas { display: block; }
+  .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); font-size: 14px; background: rgba(20,23,38,.72); }
+  .status[hidden] { display: none; }
+
+  /* 觸控回饋：按下立刻有反應（不等重畫），取消雙擊縮放判定與系統高亮 */
+  :is(.tab, .chip, .btn, .song) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s ease-out, filter .08s ease-out; }
+  :is(.tab, .chip, .btn, .song):not(:disabled):active { transform: scale(.96); filter: brightness(.85); transition-duration: 0s; }
+  .tab:active, .song:active { background: var(--panel-2); }
+</style>
+</head>
+<body>
+
+<a href="index.html" class="back-button" title="返回首頁"></a>
+
+<div class="wrap">
+  <div class="lede">
+    <h1>Play Assistant</h1>
+    <p>選一首歌，直接看每個難度的完整譜面。時間由下往上、一欄接一欄，可以下載成圖片帶去練。</p>
+  </div>
+
+  <div class="grid">
+    <div class="tabs">
+      <div class="tabbar" role="tablist" aria-label="譜面設定">
+        <button type="button" class="tab" role="tab" id="t-song" aria-controls="p-song" aria-selected="true">選曲<small id="s-song">未選</small></button>
+        <button type="button" class="tab" role="tab" id="t-diff" aria-controls="p-diff" aria-selected="false">難度<small id="s-diff">未選</small></button>
+        <button type="button" class="tab" role="tab" id="t-layout" aria-controls="p-layout" aria-selected="false">版面<small id="s-layout">8 小節／欄</small></button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-song" aria-labelledby="t-song">
+        <input class="search" id="q" type="search" placeholder="搜尋曲名或作曲者" aria-label="搜尋曲名或作曲者" autocomplete="off">
+        <ul class="results" id="results"></ul>
+      </div>
+      <div class="panel" role="tabpanel" id="p-diff" aria-labelledby="t-diff" hidden>
+        <p class="note" id="diffNote">先選一首歌</p>
+        <div class="chips" id="diffs"></div>
+      </div>
+      <div class="panel" role="tabpanel" id="p-layout" aria-labelledby="t-layout" hidden>
+        <span class="lbl">每欄小節數</span>
+        <div class="chips" id="mpcs" style="margin-bottom:12px"></div>
+        <label class="chk"><input type="checkbox" id="o-combo" checked>小節編號與累計 combo</label>
+        <label class="chk"><input type="checkbox" id="o-bpm" checked>BPM 與變速點</label>
+        <label class="chk"><input type="checkbox" id="o-skill" checked>技能發動點（SKILL）</label>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="bar">
+        <span class="zoom"><button type="button" class="btn" id="zOut" aria-label="縮小">−</button><output id="zv">100%</output><button type="button" class="btn" id="zIn" aria-label="放大">＋</button></span>
+        <button type="button" class="btn" id="zFit">符合寬度</button>
+        <span class="sp"></span>
+        <button type="button" class="btn p" id="dl" disabled>下載 PNG</button>
+      </div>
+      <div class="scroll" id="scroll">
+        <canvas id="cv" width="1200" height="500" aria-label="譜面預覽"></canvas>
+        <div class="status" id="status" hidden></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { parseSus, buildChart } from './js/sus.js';
+  import { renderChart } from './js/chart-render.js';
+
+  const DIFFS = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
+  const DIFF_COL = { easy: '#5bd15b', normal: '#4aa8ff', hard: '#ffb340', expert: '#ff5a7a', master: '#c95cff', append: 'linear-gradient(135deg,#c56ef5,#ff74b4)' };
+  const MPC = [4, 6, 8, 10, 12, 16];
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), scroll = $('scroll');
+
+  // 狀態：歌、難度、版面；C 是給 renderChart 的譜面資料（不放 DOM）
+  const S = { songs: [], song: null, diff: '', tab: 'song', zoom: 0 };
+  const cp = { mpc: 8, combo: true, bpm: true, skill: true };
+  const C = { score: null, chart: null, title: '', artist: '', diff: '', level: 0, jacket: null, officialNotes: 0, hl: -1, exp: null, mpos: [] };
+  let req = 0;
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const status = t => { $('status').hidden = !t; $('status').textContent = t || ''; };
+
+  /* ---------- 分頁 ---------- */
+  const setTab = k => {
+    S.tab = k;
+    for (const t of ['song', 'diff', 'layout']) { $('t-' + t).setAttribute('aria-selected', t === k); $('p-' + t).hidden = t !== k; }
+  };
+  for (const t of ['song', 'diff', 'layout']) $('t-' + t).onclick = () => setTab(t);
+  const summary = () => {
+    $('s-song').textContent = S.song ? (S.song.titleZh || S.song.title) : '未選';
+    $('s-diff').textContent = S.diff ? S.diff.toUpperCase() + (S.song?.levels?.[S.diff] ? ' ' + S.song.levels[S.diff] : '') : '未選';
+    $('s-layout').textContent = cp.mpc + ' 小節／欄';
+  };
+
+  /* ---------- 選曲 ---------- */
+  const norm = s => String(s || '').toLowerCase().normalize('NFKC');
+  const listSongs = () => {
+    const q = norm($('q').value.trim());
+    const hit = q ? S.songs.filter(s => [s.title, s.titleZh, s.composer, s.arranger, s.lyricist].some(v => norm(v).includes(q))) : S.songs.slice().reverse();
+    const top = hit.slice(0, 40);
+    $('results').innerHTML = top.length ? top.map(s => `<li><button type="button" class="song" data-id="${s.id}" aria-current="${S.song && S.song.id === s.id}"><img src="${esc(s.jacket)}" alt="" loading="lazy" width="44" height="44"><span><b>${esc(s.titleZh || s.title)}</b><span>${esc(s.titleZh ? s.title + ' · ' : '')}${esc(s.composer)}</span></span></button></li>`).join('')
+      + (hit.length > top.length ? `<li class="note" style="padding:8px 4px;margin:0">還有 ${hit.length - top.length} 首，打更多字縮小範圍</li>` : '')
+      : '<li class="note" style="padding:8px 4px;margin:0">找不到</li>';
+  };
+  $('q').addEventListener('input', () => { clearTimeout(listSongs.t); listSongs.t = setTimeout(listSongs, 120); });
+  $('results').addEventListener('click', e => { const b = e.target.closest('.song'); if (!b) return; pickSong(+b.dataset.id); });
+
+  const pickSong = (id, d) => {
+    const s = S.songs.find(x => x.id === id); if (!s) return;
+    S.song = s;
+    const has = DIFFS.filter(k => s.levels && s.levels[k] != null);
+    S.diff = d && has.includes(d) ? d : has.includes(S.diff) ? S.diff : has.includes('master') ? 'master' : has[has.length - 1] || '';
+    listSongs(); diffChips(); summary();
+    setTab('diff');
+    load();
+  };
+
+  /* ---------- 難度 ---------- */
+  const diffChips = () => {
+    const s = S.song;
+    $('diffNote').textContent = s ? (s.titleZh || s.title) : '先選一首歌';
+    $('diffs').innerHTML = DIFFS.map(k => {
+      const lv = s?.levels?.[k], on = k === S.diff;
+      return `<button type="button" class="chip" data-v="${k}" aria-pressed="${on}" ${lv == null ? 'disabled' : ''} style="${on ? 'background:' + DIFF_COL[k] : ''}">${k.toUpperCase()}${lv != null ? `<small>Lv.${lv}${s.notes?.[k] ? ' · ' + s.notes[k] : ''}</small>` : ''}</button>`;
+    }).join('');
+  };
+  $('diffs').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b || b.disabled) return; S.diff = b.dataset.v; diffChips(); summary(); load(); });
+
+  /* ---------- 版面 ---------- */
+  const mpcChips = () => { $('mpcs').innerHTML = MPC.map(v => `<button type="button" class="chip" data-v="${v}" aria-pressed="${v === cp.mpc}" style="${v === cp.mpc ? 'background:#3a4a6b' : ''}">${v}</button>`).join(''); };
+  $('mpcs').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; cp.mpc = +b.dataset.v; mpcChips(); summary(); later(); });
+  for (const k of ['combo', 'bpm', 'skill']) $('o-' + k).onchange = e => { cp[k] = e.target.checked; later(); };
+
+  /* ---------- 畫 ---------- */
+  // 先讓按鈕狀態畫出來，下一幀之後才重畫譜面（重畫是最重的一步）
+  const later = () => { clearTimeout(later.t); requestAnimationFrame(() => { later.t = setTimeout(draw, 0); }); };
+  const fitScale = () => Math.min(1, (scroll.clientWidth - 2) / cv.width);
+  const applyZoom = () => {
+    const z = S.zoom || fitScale();
+    cv.style.width = Math.round(cv.width * z) + 'px'; cv.style.height = Math.round(cv.height * z) + 'px';
+    $('zv').textContent = Math.round(z * 100) + '%';
+  };
+  const draw = () => { renderChart(cv, C, cp); applyZoom(); $('dl').disabled = !C.score; };
+  $('zIn').onclick = () => { S.zoom = Math.min(1.6, (S.zoom || fitScale()) * 1.25); applyZoom(); };
+  $('zOut').onclick = () => { S.zoom = Math.max(0.15, (S.zoom || fitScale()) / 1.25); applyZoom(); };
+  $('zFit').onclick = () => { S.zoom = 0; applyZoom(); };
+  addEventListener('resize', () => { if (!S.zoom) applyZoom(); });
+
+  const loadImg = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  async function load() {
+    const s = S.song, d = S.diff; if (!s || !d) return;
+    const my = ++req;
+    history.replaceState(null, '', '?id=' + s.id + '&d=' + d);
+    status('載入譜面中…');
+    try {
+      const [r, jacket] = await Promise.all([fetch('/api/jacket?kind=chart&id=' + s.id + '&d=' + d), C.jacketFor === s.id ? C.jacket : loadImg(s.jacket)]);
+      if (my !== req) return;
+      if (!r.ok) throw new Error(r.status === 404 ? '這首沒有這個難度的譜面' : '譜面讀取失敗（' + r.status + '）');
+      const score = parseSus(await r.text());
+      if (my !== req) return;
+      Object.assign(C, { score, chart: buildChart(score), title: s.titleZh || s.title, artist: s.composer || '', diff: d, level: s.levels[d] || 0, jacket, jacketFor: s.id, officialNotes: (s.notes && s.notes[d]) || 0 });
+      status(''); draw();
+      scroll.scrollTop = scroll.scrollHeight;   // 時間由下往上：從第一小節（底部）開始看
+    } catch (e) {
+      if (my !== req) return;
+      status(e.message || '譜面讀取失敗');
+    }
+  }
+
+  /* ---------- 下載 ---------- */
+  $('dl').onclick = () => {
+    if (!C.score) return;
+    const out = document.createElement('canvas'); C.exp = { s: 1, tr: false };
+    const keep = C.mpos;
+    try { renderChart(out, C, cp); } finally { C.exp = null; C.mpos = keep; }
+    out.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'chart-' + S.song.id + '-' + S.diff + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  };
+
+  /* ---------- 開始：讀曲庫；網址帶 ?id=&d= 就直接開那首 ---------- */
+  mpcChips(); diffChips(); summary(); draw();
+  try {
+    const j = await (await fetch('data/songs.json')).json();
+    S.songs = j.songs || [];
+    listSongs();
+    const u = new URLSearchParams(location.search), id = +u.get('id');
+    if (id) pickSong(id, String(u.get('d') || '').toLowerCase());
+  } catch { $('results').innerHTML = '<li class="note" style="padding:8px 4px;margin:0">曲庫讀取失敗，重新整理再試一次</li>'; }
+</script>
+</body>
+</html>
