@@ -1,5 +1,8 @@
 /**
- * /api/chart?id=106&d=expert — 譜面（SUS）代理
+ * /api/jacket?kind=chart&id=106&d=expert — 譜面（SUS）代理
+ *
+ * 不另開 api/chart.js：Hobby 方案一次部署最多 12 個 Serverless Function，api/ 已經滿 12 個。
+ * 檔名底線開頭不算一個 function，由 api/jacket.js 依 kind=chart 轉進來（兩者都是 storage.sekai.best 代理）。
  *
  * 跟 /api/jacket 同一個理由：storage.sekai.best 擋帶 Referer 的瀏覽器請求，
  * 所以由 Vercel 函式代抓再轉發。打歌助手（play-assistant.html）用。

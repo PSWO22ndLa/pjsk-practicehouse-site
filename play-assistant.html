@@ -236,7 +236,7 @@
     history.replaceState(null, '', '?id=' + s.id + '&d=' + d);
     status('載入譜面中…');
     try {
-      const [r, jacket] = await Promise.all([fetch('/api/chart?id=' + s.id + '&d=' + d), C.jacketFor === s.id ? C.jacket : loadImg(s.jacket)]);
+      const [r, jacket] = await Promise.all([fetch('/api/jacket?kind=chart&id=' + s.id + '&d=' + d), C.jacketFor === s.id ? C.jacket : loadImg(s.jacket)]);
       if (my !== req) return;
       if (!r.ok) throw new Error(r.status === 404 ? '這首沒有這個難度的譜面' : '譜面讀取失敗（' + r.status + '）');
       const score = parseSus(await r.text());
